@@ -181,7 +181,7 @@ async function hitung(cid,berstiker){
 // ---------- beranda: menu ----------------------------------------------
 async function layarBeranda(){
   judul("After-Sales PT3D");window.scrollTo(0,0);
-  v.innerHTML='<p class="mut">Halo, '+esc(me.nama)+' ('+esc(me.peran)+').</p>'+
+    v.innerHTML='<p class="mut">'+(me.peran==="manajemen"?"Assalamualaikum, Semoga sehat Management Leaders Semua.":"Halo, "+esc(me.nama)+" ("+esc(me.peran)+").")+'</p>'+
    '<button class="tile" id="mWO"><b>Work order</b><span>Daftar pekerjaan dan lapor pekerjaan baru</span></button>'+
    (bolehVerif()?'<button class="tile" id="mVR"><b>Verifikasi <span class="tag" id="nVR" hidden></span></b><span>Periksa pekerjaan yang sudah selesai, tutup atau kembalikan</span></button>':'')+
    '<button class="tile" id="mST"><b>Daftarkan stiker</b><span>Tempel stiker QR ke alat dan catat lokasinya</span></button>'+
