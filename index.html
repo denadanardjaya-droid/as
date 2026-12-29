@@ -44,7 +44,7 @@ td.n,th.n{text-align:right}
 .check input{width:22px;height:22px}
 .uji{background:#FFF4CE;color:#6B4E00;border-bottom:1px solid #E8C96A;padding:8px 14px;font-size:13px;font-weight:600;text-align:center}
 .bar{height:10px;background:#E3E9EE;border-radius:99px;overflow:hidden;margin:8px 0}
-.bar{display:flex}.bar i{display:block;height:100%;background:var(--ok)}.bar i.u{background:#9CCFB3}
+.bar{display:flex}.bar i{display:block;height:100%;background:var(--ok)}.bar i.lolos{background:#9CCFB3}
 tr.sum th{border-top:2px solid var(--line)}td.rg{line-height:1.25}td.rg small{color:var(--mut)}
 .uji{position:sticky;top:48px;z-index:4}
 .tile{display:block;width:100%;text-align:left;background:#FFFEFB;border:1px solid var(--line);border-radius:14px;padding:18px 16px;margin:12px 0;color:var(--ink);font-size:16px}
@@ -74,13 +74,13 @@ pre{white-space:pre-wrap;font-family:inherit;font-size:14px;background:var(--chi
 <script>
 "use strict";
 // ---------------------------------------------------------------------
-// PT3D After-Sales - work order, foto, penyelesaian, verifikasi, stiker QR, progres (v8, 25 Nov 2026)
+// PT3D After-Sales - work order, foto, penyelesaian, verifikasi, stiker QR, progres (v9, 29 Des 2026)
 // Kunci di bawah adalah kunci PUBLIK (publishable). Keamanan data dijaga
 // oleh login dan aturan akses (RLS) di database, bukan oleh kunci ini.
 // ---------------------------------------------------------------------
 const SB_URL="https://bvguqlqpiyyzoakpoloc.supabase.co";
 const SB_KEY="sb_publishable_AXbdfnJXpgH7a-bqZ9hO8g_0S-Hi2hj";
-const KOLOM="id,customer_id,nama,merk,tipe,sn,departemen,ruangan,menetap,status,tgl_instal,kode_qr,catatan,didaftar_pada";
+const KOLOM="id,customer_id,nama,merk,tipe,sn,departemen,ruangan,menetap,status,tgl_instal,tgl_bast,do_nomor,tgl_kirim,kode_qr,catatan,didaftar_pada";
 const $=s=>document.querySelector(s), v=$("#v");
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const hariIni=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Jakarta"});
@@ -112,7 +112,7 @@ function pesanGalat(e){
   const m=(e&&(e.message||e.error_description))||String(e||"");
   if(/alat_kode_qr_unik/.test(m))return "Stiker ini sudah terdaftar pada alat lain. Muat ulang halaman untuk melihatnya.";
   if(/alat_merk_tipe_sn_unik/.test(m))return "Nomor seri ini sudah dipakai alat lain dengan merk dan tipe yang sama. Periksa lagi nomor serinya.";
-  if(/sudah terdaftar pada alat ini|sudah ada di daftar RS ini|Foto gagal diunggah|sudah tidak berstatus|wajib diisi|boleh menutup|harus diselesaikan/.test(m))return m;
+  if(/sudah terdaftar pada alat ini|sudah tercatat di|tidak punya izin|rumah sakit belum dipilih|nama alat wajib|Pembaca Excel|sudah ada di daftar RS ini|Foto gagal diunggah|sudah tidak berstatus|wajib diisi|boleh menutup|harus diselesaikan/.test(m))return m;
   if(/row-level security|permission denied/i.test(m))return "Akun ini tidak punya izin untuk tindakan tersebut.";
   if(/Failed to fetch|NetworkError|Load failed/i.test(m))return "Tidak ada sambungan internet. Data BELUM tersimpan, coba lagi setelah sinyal ada.";
   return "Gagal: "+m;
@@ -146,13 +146,16 @@ async function sesudahLogin(user){
     me=r.data&&r.data.aktif?Object.assign({id:user.id},r.data):null;
     if(!me){tombolAtas(false);$("#out").hidden=false;
       v.innerHTML='<div class="card"><b>Akun belum diberi akses</b><p class="mut">Email '+esc(user.email)+' berhasil login, tetapi belum terdaftar sebagai pengguna aktif. Hubungi manajemen PT3D.</p></div>';return}
-    const c=await sb.from("customer").select("id,nama").order("nama");
-    if(c.error)throw c.error;RS=(c.data||[]).filter(r=>UJI?rsUji(r.nama):!rsUji(r.nama));
+    await muatRS();
     tombolAtas(true);
     if(kode)await bukaKode(kode);else await layarBeranda();
   }catch(e){v.innerHTML='<div class="err">'+esc(pesanGalat(e))+'</div><button class="btn s" onclick="location.reload()">Coba lagi</button>'}
 }
 
+async function muatRS(){
+  const c=await sb.from("customer").select("id,nama").order("nama");
+  if(c.error)throw c.error;RS=(c.data||[]).filter(r=>UJI?rsUji(r.nama):!rsUji(r.nama));
+}
 function layarLogin(){
   tombolAtas(false);judul("After-Sales PT3D");
   v.innerHTML=(kode?'<div class="kode">'+esc(kode)+'</div>':'')+
@@ -185,8 +188,11 @@ async function layarBeranda(){
    '<button class="tile" id="mWO"><b>Work order</b><span>Daftar pekerjaan dan lapor pekerjaan baru</span></button>'+
    (bolehVerif()?'<button class="tile" id="mVR"><b>Verifikasi <span class="tag" id="nVR" hidden></span></b><span>Periksa pekerjaan yang sudah selesai, tutup atau kembalikan</span></button>':'')+
    '<button class="tile" id="mST"><b>Daftarkan stiker</b><span>Tempel stiker QR ke alat dan catat lokasinya</span></button>'+
-   '<button class="tile" id="mPR"><b>Progres instalasi</b><span>Rencana, uji fungsi dan terpasang per ruangan, salin ke WA</span></button>';
+   '<button class="tile" id="mPR"><b>Progres instalasi</b><span>Rencana, uji fungsi dan terpasang per ruangan, salin ke WA</span></button>'+
+   '<button class="tile" id="mTG"><b>Tanggal instal dan BAST</b><span>Lengkapi tanggal yang masih kosong, per kelompok alat</span></button>'+
+   (bolehDO()?'<button class="tile" id="mDO"><b>Daftar DO</b><span>Unggah DO dari Accurate dan hubungkan ke alat</span></button>':'');
   $("#mWO").onclick=()=>layarWOList();$("#mST").onclick=()=>layarStiker();$("#mPR").onclick=()=>layarProgres();
+  $("#mTG").onclick=()=>layarTanggal();if($("#mDO"))$("#mDO").onclick=()=>layarDO();
   if($("#mVR")){$("#mVR").onclick=()=>layarVerif();
     try{const r=await sb.from("work_order").select("id",{count:"exact",head:true}).in("customer_id",RS.map(x=>x.id)).eq("status","Menunggu verifikasi");
       const n=$("#nVR");if(n&&!r.error&&r.count){n.textContent=r.count+" menunggu";n.hidden=false}}catch(e){}}
@@ -255,6 +261,7 @@ const tagWO=w=>'<span class="tag '+(w.status==="Dikerjakan"?"o":w.status==="Menu
 const chips=(arr,sel,nm,multi)=>'<div class="chips">'+arr.map(a=>'<button type="button" class="chip'+((multi?sel.includes(a):sel===a)?" on":"")+'" data-'+nm+'="'+esc(a)+'">'+esc(a)+'</button>').join("")+'</div>';
 let ORANG=null,filtWO="buka";
 const bolehVerif=()=>!!me&&(me.peran==="operasi"||me.peran==="manajemen");
+const bolehDO=()=>!!me&&["operasi","manajemen","admin"].includes(me.peran);
 async function namaOrang(id){
   if(!ORANG){const r=await sb.from("pengguna").select("id,nama");ORANG=r.error?[]:(r.data||[])}
   return (ORANG.find(o=>o.id===id)||{}).nama||"petugas";
@@ -554,7 +561,7 @@ async function muatProgres(){
           '<tr class="sum"><th>Jumlah</th><th class="n">'+sr+'</th><th class="n">'+su+'</th><th class="n">'+sp+'</th></tr></table>'+
           '<div class="mut" style="margin-top:6px">Uji = sudah lolos uji fungsi untuk ruangan itu. Pasang = sudah diserahkan ke ruangan.'+(a.t>sr?' Rencana RS baru mencakup '+sr+' dari '+a.t+' unit.':'')+(a.lolos>su?' '+(a.lolos-su)+' unit tercatat di ruangan di luar rencana.':'')+'</div>'}
       return '<div class="card"><b>'+esc(p.nomor)+'</b> <span class="mut">'+esc(p.rs)+'</span>'+
-        '<div class="bar"><i style="width:'+a.pct+'%"></i><i class="u" style="width:'+Math.max(a.pctU-a.pct,0)+'%"></i></div>'+
+        '<div class="bar"><i style="width:'+a.pct+'%"></i><i class="lolos" style="width:'+Math.max(a.pctU-a.pct,0)+'%"></i></div>'+
         '<div><b>'+a.pas+'</b>'+(a.t?' dari '+a.t+' unit terpasang ('+a.pct+'%)':' unit terpasang')+'</div>'+
         (a.uji?'<div><b>'+a.lolos+'</b> sudah uji fungsi, '+a.uji+' di antaranya belum di ruangan</div>':'')+
         (tb||(p.per_lokasi.length?'<div class="mut">'+p.per_lokasi.map(x=>esc(x.lokasi)+": "+x.n).join(" · ")+'</div>':''))+
@@ -580,8 +587,10 @@ function layarAlat(a,pesan){
    '<span>Penempatan</span><span>'+(a.menetap==null?"-":a.menetap?"Menetap":"Mobile")+'</span>'+
    '<span>Status</span><span>'+esc(a.status)+'</span>'+
    '<span>Tgl instal</span><span>'+tgl(a.tgl_instal)+'</span>'+
+   '<span>Tgl BAST</span><span>'+tgl(a.tgl_bast)+'</span>'+
+   (a.do_nomor?'<span>DO</span><span>'+esc(a.do_nomor)+(a.tgl_kirim?', '+tgl(a.tgl_kirim):'')+'</span>':'')+
    '<span>Stiker dipasang</span><span>'+tgl(a.didaftar_pada)+'</span></div></div>'+
-   '<button class="btn" id="laporAlat">Lapor pekerjaan untuk alat ini</button><button class="btn s" id="ubah">Ubah lokasi atau nomor seri</button>'+
+   '<button class="btn" id="laporAlat">Lapor pekerjaan untuk alat ini</button><button class="btn s" id="ubah">Ubah lokasi, nomor seri, atau tanggal</button>'+
    (bolehVerif()?'<div class="err" id="errL"></div><button class="lnk" id="lepas">Koreksi: lepaskan stiker ini dari alat (salah daftar)</button>':'')+
    '<h2>Stiker berikutnya</h2><div class="card"><p class="mut">Pindai stiker berikutnya dengan kamera HP, atau ketik angkanya:</p>'+
    '<div class="row"><input type="text" id="kd" inputmode="numeric" placeholder="angka stiker"><button class="btn" id="buka" style="margin:0;flex:0 0 90px">Buka</button></div><div class="err" id="err"></div></div>';
@@ -597,6 +606,179 @@ function layarAlat(a,pesan){
       const k=a.kode_qr;judul(k);v.innerHTML='<div class="okb">Stiker '+esc(k)+' dilepas dari '+esc(alatTxt(a))+(a.sn?' SN '+esc(a.sn):'')+'. Stiker itu sekarang bisa didaftarkan ke alat yang benar.</div><button class="btn" id="daftarUlang">Daftarkan '+esc(k)+' ke alat lain</button>'+tombolBeranda;
       pasangBeranda();$("#daftarUlang").onclick=()=>{location.href=location.pathname+"?u="+k};
     }catch(e){$("#errL").textContent=pesanGalat(e);b.disabled=false;yakin=false;b.textContent="Koreksi: lepaskan stiker ini dari alat (salah daftar)"}}}
+}
+
+// ---------- tanggal instal dan BAST per kelompok -------------------------
+async function ubahBanyak(ids,isi){
+  for(let i=0;i<ids.length;i+=200){const r=await sb.from("alat").update(isi).in("id",ids.slice(i,i+200));if(r.error)throw r.error}
+}
+async function layarTanggal(pesan){
+  judul("Tanggal instal dan BAST");window.scrollTo(0,0);
+  v.innerHTML=(pesan?'<div class="okb">'+esc(pesan)+'</div>':'')+
+    '<p class="mut">Alat terpasang yang tanggalnya masih kosong, dikelompokkan per rumah sakit, alat dan departemen. Ketuk satu kelompok untuk mengisi semuanya sekaligus.</p>'+
+    '<div id="ltg"><p class="mut">Memuat...</p></div>'+tombolBeranda;
+  pasangBeranda();
+  try{
+    const r=await sb.from("alat").select("id,customer_id,nama,merk,tipe,departemen,tgl_instal,tgl_bast").in("customer_id",RS.map(x=>x.id)).eq("status","Terpasang").limit(1000);
+    if(r.error)throw r.error;
+    const G=[];(r.data||[]).filter(a=>!a.tgl_instal||!a.tgl_bast).forEach(a=>{
+      const k=[a.customer_id,a.nama,a.merk,a.tipe,a.departemen].join("|");let g=G.find(x=>x.k===k);
+      if(!g){g={k,rs:a.customer_id,alat:alatTxt(a),dept:a.departemen||"",ti:[],tb:[]};G.push(g)}
+      if(!a.tgl_instal)g.ti.push(a.id);if(!a.tgl_bast)g.tb.push(a.id)});
+    G.sort((a,b)=>rsNama(a.rs).localeCompare(rsNama(b.rs))||a.alat.localeCompare(b.alat)||a.dept.localeCompare(b.dept));
+    const el=$("#ltg");if(!el)return;
+    el.innerHTML=G.length?G.map((g,i)=>'<button class="item" data-g="'+i+'"><b>'+esc(g.alat)+'</b><br><span class="mut">'+esc(rsNama(g.rs))+(g.dept?' · '+esc(g.dept):' · tanpa departemen')+'</span><br>'+
+        '<span class="mut">Tanpa tgl instal: '+g.ti.length+' · tanpa tgl BAST: '+g.tb.length+'</span></button>').join("")
+      :'<div class="okb">Semua alat terpasang sudah punya tanggal instal dan BAST.</div>';
+    el.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>layarTanggalIsi(G[+b.dataset.g]));
+  }catch(e){const el=$("#ltg");if(el)el.innerHTML='<div class="err">'+esc(pesanGalat(e))+'</div>'}
+}
+function layarTanggalIsi(g){
+  judul("Isi tanggal");window.scrollTo(0,0);
+  v.innerHTML='<div class="card"><b>'+esc(g.alat)+'</b><div class="mut">'+esc(rsNama(g.rs))+(g.dept?' · '+esc(g.dept):'')+'</div></div>'+
+    '<label for="gti">Tanggal instal, untuk '+g.ti.length+' alat yang masih kosong</label><input type="date" id="gti"'+(g.ti.length?'':' disabled')+'>'+
+    '<label for="gtb">Tanggal BAST, untuk '+g.tb.length+' alat yang masih kosong</label><input type="date" id="gtb"'+(g.tb.length?'':' disabled')+'>'+
+    '<p class="mut">Hanya mengisi yang masih kosong. Tanggal yang sudah ada tidak diubah. Kalau satu alat berbeda tanggalnya, ubah lewat halaman alat itu.</p>'+
+    '<div class="err" id="err"></div><button class="btn" id="simpanTg">Simpan tanggal</button><button class="btn s" id="batalTg">Kembali</button>';
+  $("#batalTg").onclick=()=>layarTanggal();
+  $("#simpanTg").onclick=async()=>{
+    const E=$("#err"),B=$("#simpanTg"),ti=$("#gti").value,tb=$("#gtb").value;E.textContent="";
+    if(!ti&&!tb){E.textContent="Isi salah satu tanggal dulu.";return}
+    if(ti&&tb&&tb<ti){E.textContent="Tanggal BAST lebih awal dari tanggal instal. Periksa lagi.";return}
+    B.disabled=true;B.textContent="Menyimpan...";
+    try{
+      if(ti&&g.ti.length)await ubahBanyak(g.ti,{tgl_instal:ti});
+      if(tb&&g.tb.length)await ubahBanyak(g.tb,{tgl_bast:tb});
+      layarTanggal("Tersimpan: "+[ti&&g.ti.length?g.ti.length+" tanggal instal":"",tb&&g.tb.length?g.tb.length+" tanggal BAST":""].filter(Boolean).join(" dan ")+" untuk "+g.alat+".");
+    }catch(e){E.textContent=pesanGalat(e);B.disabled=false;B.textContent="Simpan tanggal"}
+  };
+}
+
+// ---------- daftar DO (operasi dan manajemen) -----------------------------
+let XL=null;
+function muatXLSX(){
+  if(window.XLSX)return Promise.resolve(window.XLSX);
+  if(XL)return XL;
+  const urls=["https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js","https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js"];
+  XL=new Promise((ok,no)=>{let i=0;const coba=()=>{
+    if(i>=urls.length){XL=null;no(new Error("Pembaca Excel gagal dimuat. Periksa sambungan internet, lalu coba lagi."));return}
+    const s=document.createElement("script");s.src=urls[i++];s.onload=()=>window.XLSX?ok(window.XLSX):coba();s.onerror=coba;document.head.appendChild(s)};coba()});
+  return XL;
+}
+const kunciJudul=s=>String(s||"").toLowerCase().replace(/[^a-z]/g,"");
+function tglSel(X,x){
+  if(x==null||x==="")return null;
+  const p=n=>String(n).padStart(2,"0");
+  if(typeof x==="number"){const d=X.SSF.parse_date_code(x);return d&&d.y?d.y+"-"+p(d.m)+"-"+p(d.d):null}
+  if(x instanceof Date)return x.getFullYear()+"-"+p(x.getMonth()+1)+"-"+p(x.getDate());
+  const s=String(x).trim();let m;
+  if((m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)))return m[1]+"-"+p(m[2])+"-"+p(m[3]);
+  if((m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/)))return m[3]+"-"+p(m[2])+"-"+p(m[1]);
+  const BL={jan:1,feb:2,mar:3,apr:4,mei:5,may:5,jun:6,jul:7,agu:8,agt:8,aug:8,sep:9,okt:10,oct:10,nov:11,des:12,dec:12};
+  if((m=s.match(/^(\d{1,2})\s+([A-Za-z]{3})[A-Za-z]*\s+(\d{4})/))){const b=BL[m[2].toLowerCase()];if(b)return m[3]+"-"+p(b)+"-"+p(m[1])}
+  return null;
+}
+function bacaDO(X,wb){
+  const A=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:""});
+  const PETA={pelanggan:"pelanggan",kode:"kode",namabarang:"nama_barang",kuantitas:"kuantitas",satuan:"satuan",nomor:"nomor",tanggal:"tanggal",noseriproduksi:"sn",noseri:"sn",nomorseri:"sn"};
+  let h=-1,K={};
+  for(let i=0;i<Math.min(A.length,30);i++){const k={};A[i].forEach((c,j)=>{const n=PETA[kunciJudul(c)];if(n&&k[n]==null)k[n]=j});
+    if(k.pelanggan!=null&&k.nomor!=null&&k.nama_barang!=null){h=i;K=k;break}}
+  if(h<0)return {baris:[],galat:"Judul kolom tidak dikenali. Kolom yang dibutuhkan: Pelanggan, Kode #, Nama Barang, Kuantitas, Satuan, Nomor #, Tanggal, No Seri/Produksi."};
+  const out=[];let bawa={};
+  for(let i=h+1;i<A.length;i++){const r=A[i],g=n=>K[n]==null||r[K[n]]==null?"":r[K[n]];
+    const nb=String(g("nama_barang")).trim(),kd=String(g("kode")).trim();if(!nb&&!kd)continue;
+    const no=String(g("nomor")).trim(),sama=!no||no===bawa.nomor;
+    const o={pelanggan:String(g("pelanggan")).trim()||(sama?bawa.pelanggan:"")||"",nomor:no||bawa.nomor||"",tanggal:tglSel(X,g("tanggal"))||(sama?bawa.tanggal:null)||null,
+      kode:kd,nama_barang:nb,kuantitas:Number(g("kuantitas"))||0,satuan:String(g("satuan")).trim(),sn_teks:String(g("sn")).trim()};
+    bawa={pelanggan:o.pelanggan,nomor:o.nomor,tanggal:o.tanggal};
+    const lihat={};o.sn=o.sn_teks.split(/[,;\n]+/).map(x=>x.trim()).filter(x=>{const k=kunciSN(x);if(!k||lihat[k])return false;lihat[k]=1;return true});
+    if(o.nomor&&o.pelanggan)out.push(o)}
+  return {baris:out,galat:out.length?"":"Tidak ada baris DO yang terbaca di file ini."};
+}
+const judulKata=s=>s?s.charAt(0).toUpperCase()+s.slice(1).toLowerCase():s;
+function tebakBarang(o){
+  const kata=o.nama_barang.split(/\s+/).filter(Boolean),merk=kata.length>1?judulKata(kata[0]):"";
+  const sisa=kata.slice(merk?1:0).filter(w=>w.toLowerCase()!==o.kode.toLowerCase()&&!/^standard$/i.test(w));
+  return {nama:sisa.join(" ")||o.nama_barang,merk,tipe:o.kode};
+}
+const normRS=s=>String(s||"").toLowerCase().replace(/rumah sakit/g,"rs").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+function tebakRS(nama,alias){
+  const a=alias[String(nama).toLowerCase()];if(a&&RS.find(r=>r.id==a))return a;
+  const n=normRS(nama);let c=RS.filter(r=>normRS(r.nama)===n);
+  if(!c.length)c=RS.filter(r=>{const m=normRS(r.nama);return m.length>4&&(n.includes(m)||m.includes(n))});
+  return c.length===1?c[0].id:null;
+}
+async function layarDO(pesan){
+  judul("Daftar DO");window.scrollTo(0,0);
+  v.innerHTML=(pesan?'<div class="okb">'+esc(pesan)+'</div>':'')+
+    '<button class="btn" id="unggah">Unggah DO dari Accurate (Excel)</button><input type="file" id="fdo" accept=".xlsx,.xls,.csv" hidden>'+
+    '<div class="err" id="err"></div><h2>DO yang sudah masuk</h2><div id="ldo"><p class="mut">Memuat...</p></div>'+tombolBeranda;
+  pasangBeranda();
+  $("#unggah").onclick=()=>$("#fdo").click();
+  $("#fdo").onchange=async e=>{const f=e.target.files[0],E=$("#err");if(!f)return;E.textContent="Membaca file...";
+    try{const X=await muatXLSX(),wb=X.read(new Uint8Array(await f.arrayBuffer()),{type:"array"}),h=bacaDO(X,wb);
+      if(h.galat){E.textContent=h.galat;e.target.value="";return}
+      await layarDOPratinjau(h.baris,f.name);
+    }catch(er){E.textContent=pesanGalat(er);e.target.value=""}};
+  try{
+    const r=await sb.from("do_baris").select("id,nomor,tanggal,customer_id,kode,nama_barang,kuantitas,satuan,jml_sn,alat_baru,alat_ada").in("customer_id",RS.map(x=>x.id)).order("tanggal",{ascending:false}).order("nomor",{ascending:false}).limit(200);
+    if(r.error)throw r.error;const el=$("#ldo");if(!el)return;
+    el.innerHTML=(r.data||[]).length?r.data.map(d=>'<div class="card"><b>'+esc(d.nomor)+'</b> <span class="mut">'+tgl(d.tanggal)+' · '+esc(rsNama(d.customer_id))+'</span>'+
+        '<div>'+esc(d.nama_barang||d.kode)+'</div><div class="mut">'+esc(d.kuantitas==null?"-":d.kuantitas)+' '+esc(d.satuan||"")+(d.jml_sn?' · '+d.jml_sn+' nomor seri ('+d.alat_ada+' sudah ada, '+d.alat_baru+' dibuat baru)':' · tanpa nomor seri')+'</div></div>').join("")
+      :'<p class="mut">Belum ada DO yang diunggah.</p>';
+  }catch(e){const el=$("#ldo");if(el)el.innerHTML='<div class="err">'+esc(pesanGalat(e))+'</div>'}
+}
+async function layarDOPratinjau(B,namaFile){
+  judul("Unggah DO");window.scrollTo(0,0);
+  const alias={},brg={};
+  try{const a=await sb.from("customer_alias").select("nama_luar,customer_id");(a.data||[]).forEach(x=>{alias[x.nama_luar.toLowerCase()]=x.customer_id});
+    const b=await sb.from("barang").select("kode,nama,merk,tipe,buat_alat").in("kode",[...new Set(B.map(x=>x.kode))]);(b.data||[]).forEach(x=>{brg[x.kode.toLowerCase()]=x})}catch(e){}
+  B.forEach(o=>{o.rs=UJI?((RS[0]||{}).id||null):tebakRS(o.pelanggan,alias);o.rsBaru=false;o.ada=null;
+    if(UJI)o.sn=o.sn.map(x=>/^UJI-/i.test(x)?x:"UJI-"+x);
+    const k=brg[o.kode.toLowerCase()],t=k?{nama:k.nama,merk:k.merk||"",tipe:k.tipe||""}:tebakBarang(o);
+    Object.assign(o,t,{buat:o.sn.length>0&&(!k||k.buat_alat!==false)})});
+  const cek=async o=>{o.ada=null;if(!o.sn.length)return;if(o.rsBaru){o.ada=0;return}if(!o.rs)return;
+    try{let n=0;const K=o.sn.map(kunciSN);
+      for(let i=0;i<K.length;i+=100){const r=await sb.from("alat").select("sn_kunci,tipe").eq("customer_id",o.rs).in("sn_kunci",K.slice(i,i+100));if(r.error)throw r.error;n+=(r.data||[]).filter(x=>!bedaTipe(x,o.tipe)).length}
+      o.ada=Math.min(n,o.sn.length)}catch(e){o.ada=null}};
+  const teksStatus=o=>{const L=[];
+    if(o.sn.length&&o.kuantitas&&o.sn.length!==o.kuantitas)L.push("Perhatian: kuantitas "+o.kuantitas+", nomor seri terbaca "+o.sn.length+".");
+    if(!o.sn.length)L.push("Tanpa nomor seri: hanya dicatat sebagai DO, tidak masuk daftar alat.");
+    else if(!o.rs&&!o.rsBaru)L.push("Pilih rumah sakit dulu.");
+    else if(o.ada==null)L.push(o.sn.length+" nomor seri.");
+    else L.push(o.sn.length+" nomor seri: "+o.ada+" sudah ada di daftar alat (dihubungkan ke DO ini), "+(o.sn.length-o.ada)+" baru (masuk sebagai Akan diinstal).");
+    return L.join(" ")};
+  v.innerHTML='<p class="mut">File: '+esc(namaFile||"")+'. '+B.length+' baris DO terbaca. Periksa rumah sakit dan nama alat, lalu simpan.</p>'+
+    (UJI?'<div class="okb">Alamat uji: setiap nomor seri diberi awalan UJI- supaya tidak bertabrakan dengan data asli.</div>':'')+
+    B.map((o,i)=>'<div class="card"><b>'+esc(o.nomor)+'</b> <span class="mut">'+tgl(o.tanggal)+'</span>'+
+      '<div class="mut">Pelanggan di DO: '+esc(o.pelanggan)+'</div>'+
+      '<label for="rs'+i+'">Rumah sakit di sistem</label><select id="rs'+i+'" data-rs="'+i+'"><option value="">(pilih rumah sakit)</option>'+
+        RS.map(r=>'<option value="'+r.id+'"'+(o.rs==r.id?" selected":"")+'>'+esc(r.nama)+'</option>').join("")+
+        (UJI?'':'<option value="__baru">Rumah sakit baru: '+esc(o.pelanggan)+'</option>')+'</select>'+
+      '<div class="mut" style="margin-top:10px">Barang di DO: '+esc(o.kode)+' · '+esc(o.nama_barang)+' · '+esc(o.kuantitas)+' '+esc(o.satuan)+'</div>'+
+      '<label for="nm'+i+'">Nama alat di sistem</label><input type="text" id="nm'+i+'" value="'+esc(o.nama)+'">'+
+      '<div class="row"><div style="flex:1"><label for="mk'+i+'">Merk</label><input type="text" id="mk'+i+'" value="'+esc(o.merk)+'"></div><div style="flex:1"><label for="tp'+i+'">Tipe</label><input type="text" id="tp'+i+'" value="'+esc(o.tipe)+'"></div></div>'+
+      (o.sn.length?'<label class="check"><input type="checkbox" id="bu'+i+'"'+(o.buat?" checked":"")+'> Masukkan ke daftar alat</label>':'')+
+      '<div class="mut" id="st'+i+'" style="margin-top:8px">'+esc(teksStatus(o))+'</div></div>').join("")+
+    '<div class="err" id="err"></div><button class="btn" id="simpanDO">Simpan '+B.length+' baris DO</button><button class="btn s" id="batalDO">Batal</button>';
+  const segar=i=>{const el=$("#st"+i);if(el)el.textContent=teksStatus(B[i])};
+  B.forEach((o,i)=>{cek(o).then(()=>segar(i))});
+  v.querySelectorAll("[data-rs]").forEach(s=>s.onchange=()=>{const i=+s.dataset.rs,o=B[i];o.rsBaru=s.value==="__baru";o.rs=o.rsBaru||!s.value?null:+s.value;segar(i);cek(o).then(()=>segar(i))});
+  $("#batalDO").onclick=()=>layarDO();
+  $("#simpanDO").onclick=async()=>{
+    const E=$("#err"),Bt=$("#simpanDO");E.textContent="";const kirim=[];
+    for(let i=0;i<B.length;i++){const o=B[i],nama=$("#nm"+i).value.trim(),buat=!!($("#bu"+i)&&$("#bu"+i).checked);
+      if(!o.rs&&!o.rsBaru){E.textContent="DO "+o.nomor+": pilih rumah sakit dulu.";return}
+      if(buat&&!nama){E.textContent="DO "+o.nomor+": nama alat wajib diisi.";return}
+      kirim.push({nomor:o.nomor,tanggal:o.tanggal,pelanggan:o.pelanggan,customer_id:o.rsBaru?null:o.rs,rs_baru:o.rsBaru?o.pelanggan:null,kode:o.kode,nama_barang:o.nama_barang,
+        kuantitas:o.kuantitas,satuan:o.satuan,sn_teks:o.sn_teks,sn:o.sn,nama,merk:$("#mk"+i).value.trim(),tipe:$("#tp"+i).value.trim(),buat_alat:buat})}
+    Bt.disabled=true;Bt.textContent="Menyimpan...";
+    try{const r=await sb.rpc("impor_do",{p:{baris:kirim}});if(r.error)throw r.error;const h=r.data||{};
+      await muatRS();
+      await layarDO("Tersimpan: "+(h.baris||0)+" baris DO. "+(h.alat_ada||0)+" alat yang sudah ada dihubungkan ke DO, "+(h.alat_baru||0)+" alat baru dibuat"+(h.rs_baru?", "+h.rs_baru+" rumah sakit baru ditambahkan":"")+".");
+    }catch(e){E.textContent=pesanGalat(e);Bt.disabled=false;Bt.textContent="Simpan "+B.length+" baris DO"}
+  };
 }
 
 // ---------- stiker baru: pilih alat -----------------------------------
@@ -657,7 +839,9 @@ function layarIsi(k,a,ubah){
    '<label for="dps">Departemen / ruangan</label><select id="dps" hidden></select><input type="text" id="dp" placeholder="contoh: ICU" value="'+esc(d.dept)+'">'+
    '<label>Penempatan</label><div class="chips"><button class="chip'+(d.menetap===true?" on":"")+'" data-m="1">Menetap</button><button class="chip'+(d.menetap===false?" on":"")+'" data-m="0">Mobile</button></div>'+
    '<label for="rg">Ruangan / bed (bila menetap)</label><input type="text" id="rg" placeholder="contoh: ICU Dewasa bed 3" value="'+esc(d.ruang)+'">'+
-   (perluInstal?'<label class="check"><input type="checkbox" id="ins" checked> Tandai terpasang di ruangan</label><label for="ti">Tanggal instal</label><input type="date" id="ti" value="'+hariIni()+'">':'')+
+   (perluInstal?'<label class="check"><input type="checkbox" id="ins" checked> Tandai terpasang di ruangan</label><label for="ti">Tanggal instal</label><input type="date" id="ti" value="'+hariIni()+'">'
+     :'<label for="ti">Tanggal instal (boleh dikosongkan bila belum tahu)</label><input type="date" id="ti" value="'+esc(a.tgl_instal||"")+'">')+
+   '<label for="tb">Tanggal BAST (boleh dikosongkan bila belum ada)</label><input type="date" id="tb" value="'+esc(a.tgl_bast||"")+'">'+
    '<div class="err" id="err"></div><button class="btn" id="simpan">'+(ubah?"Simpan perubahan":"Simpan: "+esc(k)+" untuk alat ini")+'</button>'+
    '<button class="btn s" id="batal">Kembali</button>';
   v.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{d.menetap=b.dataset.m==="1";v.querySelectorAll("[data-m]").forEach(x=>x.classList.toggle("on",x===b))});
@@ -680,6 +864,9 @@ function layarIsi(k,a,ubah){
     if(!dept){E.textContent="Departemen wajib diisi.";return}
     if(d.menetap==null){E.textContent="Pilih penempatan: Menetap atau Mobile.";return}
     if(perluInstal&&$("#ins").checked){const t=$("#ti").value;if(!t){E.textContent="Isi tanggal instal.";return}isi.status="Terpasang";isi.tgl_instal=t}
+    if(!perluInstal)isi.tgl_instal=$("#ti").value||null;
+    isi.tgl_bast=$("#tb").value||null;
+    if(isi.tgl_bast&&isi.tgl_instal&&isi.tgl_bast<isi.tgl_instal){E.textContent="Tanggal BAST lebih awal dari tanggal instal. Periksa lagi.";return}
     B.disabled=true;B.textContent="Menyimpan...";
     if(sn&&(a.baru||kunciSN(sn)!==kunciSN(a.sn))){
       const tp=a.baru?isi.tipe:a.tipe,K=await snKembar(a.customer_id,sn,a.baru?null:a.id),sama=K.filter(o=>!bedaTipe(o,tp));
