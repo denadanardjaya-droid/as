@@ -112,7 +112,7 @@ function pesanGalat(e){
   const m=(e&&(e.message||e.error_description))||String(e||"");
   if(/alat_kode_qr_unik/.test(m))return "Stiker ini sudah terdaftar pada alat lain. Muat ulang halaman untuk melihatnya.";
   if(/alat_merk_tipe_sn_unik/.test(m))return "Nomor seri ini sudah dipakai alat lain dengan merk dan tipe yang sama. Periksa lagi nomor serinya.";
-  if(/sudah terdaftar pada alat ini|tidak punya izin|rumah sakit belum dipilih|nama alat wajib|Pembaca Excel|sudah ada di daftar RS ini|Foto gagal diunggah|sudah tidak berstatus|wajib diisi|boleh menutup|harus diselesaikan/.test(m))return m;
+  if(/sudah terdaftar pada alat ini|sudah tercatat di|tidak punya izin|rumah sakit belum dipilih|nama alat wajib|Pembaca Excel|sudah ada di daftar RS ini|Foto gagal diunggah|sudah tidak berstatus|wajib diisi|boleh menutup|harus diselesaikan/.test(m))return m;
   if(/row-level security|permission denied/i.test(m))return "Akun ini tidak punya izin untuk tindakan tersebut.";
   if(/Failed to fetch|NetworkError|Load failed/i.test(m))return "Tidak ada sambungan internet. Data BELUM tersimpan, coba lagi setelah sinyal ada.";
   return "Gagal: "+m;
@@ -735,6 +735,7 @@ async function layarDOPratinjau(B,namaFile){
   try{const a=await sb.from("customer_alias").select("nama_luar,customer_id");(a.data||[]).forEach(x=>{alias[x.nama_luar.toLowerCase()]=x.customer_id});
     const b=await sb.from("barang").select("kode,nama,merk,tipe,buat_alat").in("kode",[...new Set(B.map(x=>x.kode))]);(b.data||[]).forEach(x=>{brg[x.kode.toLowerCase()]=x})}catch(e){}
   B.forEach(o=>{o.rs=UJI?((RS[0]||{}).id||null):tebakRS(o.pelanggan,alias);o.rsBaru=false;o.ada=null;
+    if(UJI)o.sn=o.sn.map(x=>/^UJI-/i.test(x)?x:"UJI-"+x);
     const k=brg[o.kode.toLowerCase()],t=k?{nama:k.nama,merk:k.merk||"",tipe:k.tipe||""}:tebakBarang(o);
     Object.assign(o,t,{buat:o.sn.length>0&&(!k||k.buat_alat!==false)})});
   const cek=async o=>{o.ada=null;if(!o.sn.length)return;if(o.rsBaru){o.ada=0;return}if(!o.rs)return;
@@ -749,6 +750,7 @@ async function layarDOPratinjau(B,namaFile){
     else L.push(o.sn.length+" nomor seri: "+o.ada+" sudah ada di daftar alat (dihubungkan ke DO ini), "+(o.sn.length-o.ada)+" baru (masuk sebagai Akan diinstal).");
     return L.join(" ")};
   v.innerHTML='<p class="mut">File: '+esc(namaFile||"")+'. '+B.length+' baris DO terbaca. Periksa rumah sakit dan nama alat, lalu simpan.</p>'+
+    (UJI?'<div class="okb">Alamat uji: setiap nomor seri diberi awalan UJI- supaya tidak bertabrakan dengan data asli.</div>':'')+
     B.map((o,i)=>'<div class="card"><b>'+esc(o.nomor)+'</b> <span class="mut">'+tgl(o.tanggal)+'</span>'+
       '<div class="mut">Pelanggan di DO: '+esc(o.pelanggan)+'</div>'+
       '<label for="rs'+i+'">Rumah sakit di sistem</label><select id="rs'+i+'" data-rs="'+i+'"><option value="">(pilih rumah sakit)</option>'+
