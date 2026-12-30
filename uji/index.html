@@ -820,7 +820,7 @@ function bacaDO(X,wb){
     bawa={pelanggan:o.pelanggan,nomor:o.nomor,tanggal:o.tanggal};
     const lihat={};o.sn=o.sn_teks.split(/[,;\n]+/).map(x=>x.trim()).filter(x=>{const k=kunciSN(x);if(!k||lihat[k])return false;lihat[k]=1;return true});
     if(o.nomor&&o.pelanggan)out.push(o)}
-  return {baris:out,galat:out.length?"":"Tidak ada baris DO yang terbaca di file ini."};
+  return {baris:out,adaKel:K.kelompok!=null,galat:out.length?"":"Tidak ada baris DO yang terbaca di file ini."};
 }
 const judulKata=s=>s?s.charAt(0).toUpperCase()+s.slice(1).toLowerCase():s;
 function tebakBarang(o){
@@ -838,14 +838,14 @@ function tebakRS(nama,alias){
 async function layarDO(pesan){
   judul("Daftar DO");window.scrollTo(0,0);
   v.innerHTML=(pesan?'<div class="okb">'+esc(pesan)+'</div>':'')+
-    '<button class="btn" id="unggah">Unggah DO dari Accurate (Excel)</button><input type="file" id="fdo" accept=".xlsx,.xls,.csv" hidden>'+
+    '<button class="btn" id="unggah">Unggah DO dari Accurate (Excel)</button><input type="file" id="fdo" hidden>'+
     '<div class="err" id="err"></div><h2>DO yang sudah masuk</h2><div id="ldo"><p class="mut">Memuat...</p></div>'+tombolBeranda;
   pasangBeranda();
   $("#unggah").onclick=()=>$("#fdo").click();
   $("#fdo").onchange=async e=>{const f=e.target.files[0],E=$("#err");if(!f)return;E.textContent="Membaca file...";
     try{const X=await muatXLSX(),wb=X.read(new Uint8Array(await f.arrayBuffer()),{type:"array"}),h=bacaDO(X,wb);
       if(h.galat){E.textContent=h.galat;e.target.value="";return}
-      await layarDOPratinjau(h.baris,f.name);
+      await layarDOPratinjau(h.baris,f.name,h.adaKel);
     }catch(er){E.textContent=pesanGalat(er);e.target.value=""}};
   try{
     const r=await sb.from("do_baris").select("id,nomor,tanggal,customer_id,kode,nama_barang,kuantitas,satuan,jml_sn,alat_baru,alat_ada,kelompok").in("customer_id",RS.map(x=>x.id)).order("tanggal",{ascending:false}).order("nomor",{ascending:false}).limit(200);
@@ -855,7 +855,7 @@ async function layarDO(pesan){
       :'<p class="mut">Belum ada DO yang diunggah.</p>';
   }catch(e){const el=$("#ldo");if(el)el.innerHTML='<div class="err">'+esc(pesanGalat(e))+'</div>'}
 }
-async function layarDOPratinjau(B,namaFile){
+async function layarDOPratinjau(B,namaFile,adaKel){
   judul("Unggah DO");window.scrollTo(0,0);
   const alias={},brg={};
   try{const a=await sb.from("customer_alias").select("nama_luar,customer_id");(a.data||[]).forEach(x=>{alias[x.nama_luar.toLowerCase()]=x.customer_id});
@@ -876,6 +876,7 @@ async function layarDOPratinjau(B,namaFile){
     else L.push(o.sn.length+" nomor seri: "+o.ada+" sudah ada di daftar alat (dihubungkan ke DO ini), "+(o.sn.length-o.ada)+" baru (masuk sebagai Akan diinstal).");
     return L.join(" ")};
   v.innerHTML='<p class="mut">File: '+esc(namaFile||"")+'. '+B.length+' baris DO terbaca. Periksa rumah sakit dan nama alat, lalu simpan.</p>'+
+    (adaKel?'':'<div class="err">Kolom berjudul "Kelompok" tidak ditemukan di file ini, jadi semua baris diisi Penjualan. Kalau ada Bonus atau CSR, betulkan judul kolomnya atau pilih di tiap baris di bawah.</div>')+
     (UJI?'<div class="okb">Alamat uji: setiap nomor seri diberi awalan UJI- supaya tidak bertabrakan dengan data asli.</div>':'')+
     B.map((o,i)=>'<div class="card"><b>'+esc(o.nomor)+'</b> <span class="mut">'+tgl(o.tanggal)+'</span>'+
       '<div class="mut">Pelanggan di DO: '+esc(o.pelanggan)+'</div>'+
