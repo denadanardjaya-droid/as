@@ -76,13 +76,13 @@ pre{white-space:pre-wrap;font-family:inherit;font-size:14px;background:var(--chi
 <script>
 "use strict";
 // ---------------------------------------------------------------------
-// PT3D After-Sales - work order, foto, penyelesaian, verifikasi, stiker QR, progres (v10, 29 Des 2026)
+// PT3D After-Sales - work order, foto, penyelesaian, verifikasi, stiker QR, progres (v11, 30 Des 2026)
 // Kunci di bawah adalah kunci PUBLIK (publishable). Keamanan data dijaga
 // oleh login dan aturan akses (RLS) di database, bukan oleh kunci ini.
 // ---------------------------------------------------------------------
 const SB_URL="https://bvguqlqpiyyzoakpoloc.supabase.co";
 const SB_KEY="sb_publishable_AXbdfnJXpgH7a-bqZ9hO8g_0S-Hi2hj";
-const KOLOM="id,customer_id,nama,merk,tipe,sn,departemen,ruangan,menetap,status,tgl_instal,tgl_bast,garansi_bulan,do_nomor,tgl_kirim,kode_qr,catatan,didaftar_pada";
+const KOLOM="id,customer_id,nama,merk,tipe,sn,departemen,ruangan,menetap,status,tgl_instal,tgl_bast,garansi_bulan,do_nomor,tgl_kirim,kelompok,kode_qr,catatan,didaftar_pada";
 const $=s=>document.querySelector(s), v=$("#v");
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const hariIni=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Jakarta"});
@@ -596,6 +596,7 @@ function layarAlat(a,pesan){
    '<span>Tgl BAST</span><span>'+tgl(a.tgl_bast)+'</span>'+
    (a.tgl_bast&&a.garansi_bulan?'<span>Garansi s.d.</span><span>'+tgl(tambahBulan(a.tgl_bast,a.garansi_bulan))+'</span>':'')+
    (a.do_nomor?'<span>DO</span><span>'+esc(a.do_nomor)+(a.tgl_kirim?', '+tgl(a.tgl_kirim):'')+'</span>':'')+
+   (a.kelompok?'<span>Kelompok</span><span>'+esc(a.kelompok)+'</span>':'')+
    '<span>Stiker dipasang</span><span>'+tgl(a.didaftar_pada)+'</span></div></div>'+
    '<button class="btn" id="laporAlat">Lapor pekerjaan untuk alat ini</button><button class="btn s" id="ubah">Ubah lokasi, nomor seri, atau tanggal</button>'+
    (bolehVerif()?'<div class="err" id="errL"></div><button class="lnk" id="lepas">Koreksi: lepaskan stiker ini dari alat (salah daftar)</button>':'')+
@@ -801,19 +802,21 @@ function tglSel(X,x){
   if((m=s.match(/^(\d{1,2})\s+([A-Za-z]{3})[A-Za-z]*\s+(\d{4})/))){const b=BL[m[2].toLowerCase()];if(b)return m[3]+"-"+p(b)+"-"+p(m[1])}
   return null;
 }
+const KELOMPOK=["Penjualan","Bonus","CSR"];
 function bacaDO(X,wb){
   const A=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:""});
-  const PETA={pelanggan:"pelanggan",kode:"kode",namabarang:"nama_barang",kuantitas:"kuantitas",satuan:"satuan",nomor:"nomor",tanggal:"tanggal",noseriproduksi:"sn",noseri:"sn",nomorseri:"sn"};
+  const PETA={pelanggan:"pelanggan",kode:"kode",namabarang:"nama_barang",kuantitas:"kuantitas",satuan:"satuan",nomor:"nomor",tanggal:"tanggal",noseriproduksi:"sn",noseri:"sn",nomorseri:"sn",kelompok:"kelompok"};
   let h=-1,K={};
   for(let i=0;i<Math.min(A.length,30);i++){const k={};A[i].forEach((c,j)=>{const n=PETA[kunciJudul(c)];if(n&&k[n]==null)k[n]=j});
     if(k.pelanggan!=null&&k.nomor!=null&&k.nama_barang!=null){h=i;K=k;break}}
-  if(h<0)return {baris:[],galat:"Judul kolom tidak dikenali. Kolom yang dibutuhkan: Pelanggan, Kode #, Nama Barang, Kuantitas, Satuan, Nomor #, Tanggal, No Seri/Produksi."};
+  if(h<0)return {baris:[],galat:"Judul kolom tidak dikenali. Kolom yang dibutuhkan: Pelanggan, Kode #, Nama Barang, Kuantitas, Satuan, Nomor #, Tanggal, No Seri/Produksi. Kolom Kelompok boleh ada (Penjualan, Bonus, CSR)."};
   const out=[];let bawa={};
   for(let i=h+1;i<A.length;i++){const r=A[i],g=n=>K[n]==null||r[K[n]]==null?"":r[K[n]];
     const nb=String(g("nama_barang")).trim(),kd=String(g("kode")).trim();if(!nb&&!kd)continue;
     const no=String(g("nomor")).trim(),sama=!no||no===bawa.nomor;
     const o={pelanggan:String(g("pelanggan")).trim()||(sama?bawa.pelanggan:"")||"",nomor:no||bawa.nomor||"",tanggal:tglSel(X,g("tanggal"))||(sama?bawa.tanggal:null)||null,
       kode:kd,nama_barang:nb,kuantitas:Number(g("kuantitas"))||0,satuan:String(g("satuan")).trim(),sn_teks:String(g("sn")).trim()};
+    const kl=String(g("kelompok")).trim();o.kelompok=kl?(KELOMPOK.find(x=>x.toLowerCase()===kl.toLowerCase())||""):"Penjualan";o.kelAsing=o.kelompok?"":kl;
     bawa={pelanggan:o.pelanggan,nomor:o.nomor,tanggal:o.tanggal};
     const lihat={};o.sn=o.sn_teks.split(/[,;\n]+/).map(x=>x.trim()).filter(x=>{const k=kunciSN(x);if(!k||lihat[k])return false;lihat[k]=1;return true});
     if(o.nomor&&o.pelanggan)out.push(o)}
@@ -845,10 +848,10 @@ async function layarDO(pesan){
       await layarDOPratinjau(h.baris,f.name);
     }catch(er){E.textContent=pesanGalat(er);e.target.value=""}};
   try{
-    const r=await sb.from("do_baris").select("id,nomor,tanggal,customer_id,kode,nama_barang,kuantitas,satuan,jml_sn,alat_baru,alat_ada").in("customer_id",RS.map(x=>x.id)).order("tanggal",{ascending:false}).order("nomor",{ascending:false}).limit(200);
+    const r=await sb.from("do_baris").select("id,nomor,tanggal,customer_id,kode,nama_barang,kuantitas,satuan,jml_sn,alat_baru,alat_ada,kelompok").in("customer_id",RS.map(x=>x.id)).order("tanggal",{ascending:false}).order("nomor",{ascending:false}).limit(200);
     if(r.error)throw r.error;const el=$("#ldo");if(!el)return;
     el.innerHTML=(r.data||[]).length?r.data.map(d=>'<div class="card"><b>'+esc(d.nomor)+'</b> <span class="mut">'+tgl(d.tanggal)+' · '+esc(rsNama(d.customer_id))+'</span>'+
-        '<div>'+esc(d.nama_barang||d.kode)+'</div><div class="mut">'+esc(d.kuantitas==null?"-":d.kuantitas)+' '+esc(d.satuan||"")+(d.jml_sn?' · '+d.jml_sn+' nomor seri ('+d.alat_ada+' sudah ada, '+d.alat_baru+' dibuat baru)':' · tanpa nomor seri')+'</div></div>').join("")
+        '<div>'+esc(d.nama_barang||d.kode)+(d.kelompok&&d.kelompok!=="Penjualan"?' <span class="tag w">'+esc(d.kelompok)+'</span>':'')+'</div><div class="mut">'+esc(d.kuantitas==null?"-":d.kuantitas)+' '+esc(d.satuan||"")+(d.jml_sn?' · '+d.jml_sn+' nomor seri ('+d.alat_ada+' sudah ada, '+d.alat_baru+' dibuat baru)':' · tanpa nomor seri')+'</div></div>').join("")
       :'<p class="mut">Belum ada DO yang diunggah.</p>';
   }catch(e){const el=$("#ldo");if(el)el.innerHTML='<div class="err">'+esc(pesanGalat(e))+'</div>'}
 }
@@ -863,7 +866,7 @@ async function layarDOPratinjau(B,namaFile){
     Object.assign(o,t,{buat:o.sn.length>0&&(!k||k.buat_alat!==false)})});
   const cek=async o=>{o.ada=null;if(!o.sn.length)return;if(o.rsBaru){o.ada=0;return}if(!o.rs)return;
     try{let n=0;const K=o.sn.map(kunciSN);
-      for(let i=0;i<K.length;i+=100){const r=await sb.from("alat").select("sn_kunci,tipe").eq("customer_id",o.rs).in("sn_kunci",K.slice(i,i+100));if(r.error)throw r.error;n+=(r.data||[]).filter(x=>!bedaTipe(x,o.tipe)).length}
+      for(let i=0;i<K.length;i+=100){const r=await sb.from("alat").select("sn_kunci").eq("customer_id",o.rs).in("sn_kunci",K.slice(i,i+100));if(r.error)throw r.error;n+=new Set((r.data||[]).map(x=>x.sn_kunci)).size}
       o.ada=Math.min(n,o.sn.length)}catch(e){o.ada=null}};
   const teksStatus=o=>{const L=[];
     if(o.sn.length&&o.kuantitas&&o.sn.length!==o.kuantitas)L.push("Perhatian: kuantitas "+o.kuantitas+", nomor seri terbaca "+o.sn.length+".");
@@ -882,6 +885,8 @@ async function layarDOPratinjau(B,namaFile){
       '<div class="mut" style="margin-top:10px">Barang di DO: '+esc(o.kode)+' · '+esc(o.nama_barang)+' · '+esc(o.kuantitas)+' '+esc(o.satuan)+'</div>'+
       '<label for="nm'+i+'">Nama alat di sistem</label><input type="text" id="nm'+i+'" value="'+esc(o.nama)+'">'+
       '<div class="row"><div style="flex:1"><label for="mk'+i+'">Merk</label><input type="text" id="mk'+i+'" value="'+esc(o.merk)+'"></div><div style="flex:1"><label for="tp'+i+'">Tipe</label><input type="text" id="tp'+i+'" value="'+esc(o.tipe)+'"></div></div>'+
+      '<label for="kl'+i+'">Kelompok</label><select id="kl'+i+'">'+(o.kelompok?'':'<option value="">(pilih kelompok)</option>')+KELOMPOK.map(k=>'<option'+(o.kelompok===k?" selected":"")+'>'+k+'</option>').join("")+'</select>'+
+      (o.kelAsing?'<div class="err">Isi kolom Kelompok di file: "'+esc(o.kelAsing)+'" tidak dikenal. Pilih salah satu.</div>':'')+
       (o.sn.length?'<label class="check"><input type="checkbox" id="bu'+i+'"'+(o.buat?" checked":"")+'> Masukkan ke daftar alat</label>':'')+
       '<div class="mut" id="st'+i+'" style="margin-top:8px">'+esc(teksStatus(o))+'</div></div>').join("")+
     '<div class="err" id="err"></div><button class="btn" id="simpanDO">Simpan '+B.length+' baris DO</button><button class="btn s" id="batalDO">Batal</button>';
@@ -894,8 +899,9 @@ async function layarDOPratinjau(B,namaFile){
     for(let i=0;i<B.length;i++){const o=B[i],nama=$("#nm"+i).value.trim(),buat=!!($("#bu"+i)&&$("#bu"+i).checked);
       if(!o.rs&&!o.rsBaru){E.textContent="DO "+o.nomor+": pilih rumah sakit dulu.";return}
       if(buat&&!nama){E.textContent="DO "+o.nomor+": nama alat wajib diisi.";return}
+      const kel=$("#kl"+i).value;if(!kel){E.textContent="DO "+o.nomor+", "+o.nama_barang+": pilih kelompok dulu.";return}
       kirim.push({nomor:o.nomor,tanggal:o.tanggal,pelanggan:o.pelanggan,customer_id:o.rsBaru?null:o.rs,rs_baru:o.rsBaru?o.pelanggan:null,kode:o.kode,nama_barang:o.nama_barang,
-        kuantitas:o.kuantitas,satuan:o.satuan,sn_teks:o.sn_teks,sn:o.sn,nama,merk:$("#mk"+i).value.trim(),tipe:$("#tp"+i).value.trim(),buat_alat:buat})}
+        kuantitas:o.kuantitas,satuan:o.satuan,sn_teks:o.sn_teks,sn:o.sn,nama,merk:$("#mk"+i).value.trim(),tipe:$("#tp"+i).value.trim(),buat_alat:buat,kelompok:kel})}
     Bt.disabled=true;Bt.textContent="Menyimpan...";
     try{const r=await sb.rpc("impor_do",{p:{baris:kirim}});if(r.error)throw r.error;const h=r.data||{};
       await muatRS();
