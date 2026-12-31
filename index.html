@@ -76,7 +76,7 @@ pre{white-space:pre-wrap;font-family:inherit;font-size:14px;background:var(--chi
 <script>
 "use strict";
 // ---------------------------------------------------------------------
-// PT3D After-Sales - work order, foto, penyelesaian, verifikasi, stiker QR, progres (v11, 30 Des 2026)
+// PT3D After-Sales - work order, foto, penyelesaian, verifikasi, stiker QR, progres (v12, 31 Des 2026)
 // Kunci di bawah adalah kunci PUBLIK (publishable). Keamanan data dijaga
 // oleh login dan aturan akses (RLS) di database, bukan oleh kunci ini.
 // ---------------------------------------------------------------------
@@ -864,16 +864,17 @@ async function layarDOPratinjau(B,namaFile,adaKel){
     if(UJI)o.sn=o.sn.map(x=>/^UJI-/i.test(x)?x:"UJI-"+x);
     const k=brg[o.kode.toLowerCase()],t=k?{nama:k.nama,merk:k.merk||"",tipe:k.tipe||""}:tebakBarang(o);
     Object.assign(o,t,{buat:o.sn.length>0&&(!k||k.buat_alat!==false)})});
-  const cek=async o=>{o.ada=null;if(!o.sn.length)return;if(o.rsBaru){o.ada=0;return}if(!o.rs)return;
-    try{let n=0;const K=o.sn.map(kunciSN);
-      for(let i=0;i<K.length;i+=100){const r=await sb.from("alat").select("sn_kunci").eq("customer_id",o.rs).in("sn_kunci",K.slice(i,i+100));if(r.error)throw r.error;n+=new Set((r.data||[]).map(x=>x.sn_kunci)).size}
-      o.ada=Math.min(n,o.sn.length)}catch(e){o.ada=null}};
+  const cek=async o=>{o.ada=null;o.snBaru=[];if(!o.sn.length)return;if(o.rsBaru){o.ada=0;return}if(!o.rs)return;
+    try{const K=o.sn.map(kunciSN),ada=new Set();
+      for(let i=0;i<K.length;i+=100){const r=await sb.from("alat").select("sn_kunci").eq("customer_id",o.rs).in("sn_kunci",K.slice(i,i+100));if(r.error)throw r.error;(r.data||[]).forEach(x=>ada.add(x.sn_kunci))}
+      o.snBaru=o.sn.filter(x=>!ada.has(kunciSN(x)));o.ada=o.sn.length-o.snBaru.length}catch(e){o.ada=null;o.snBaru=[]}};
   const teksStatus=o=>{const L=[];
     if(o.sn.length&&o.kuantitas&&o.sn.length!==o.kuantitas)L.push("Perhatian: kuantitas "+o.kuantitas+", nomor seri terbaca "+o.sn.length+".");
     if(!o.sn.length)L.push("Tanpa nomor seri: hanya dicatat sebagai DO, tidak masuk daftar alat.");
     else if(!o.rs&&!o.rsBaru)L.push("Pilih rumah sakit dulu.");
     else if(o.ada==null)L.push(o.sn.length+" nomor seri.");
-    else L.push(o.sn.length+" nomor seri: "+o.ada+" sudah ada di daftar alat (dihubungkan ke DO ini), "+(o.sn.length-o.ada)+" baru (masuk sebagai Akan diinstal).");
+    else{L.push(o.sn.length+" nomor seri: "+o.ada+" sudah ada di daftar alat (dihubungkan ke DO ini), "+(o.sn.length-o.ada)+" baru (masuk sebagai Akan diinstal).");
+      if(o.ada>0&&o.snBaru&&o.snBaru.length)L.push("Yang baru: "+o.snBaru.slice(0,12).join(", ")+(o.snBaru.length>12?" dan "+(o.snBaru.length-12)+" lainnya":"")+". Kalau alat ini sebenarnya sudah terpasang, kemungkinan nomor serinya tertulis berbeda di daftar alat.")}
     return L.join(" ")};
   v.innerHTML='<p class="mut">File: '+esc(namaFile||"")+'. '+B.length+' baris DO terbaca. Periksa rumah sakit dan nama alat, lalu simpan.</p>'+
     (adaKel?'':'<div class="err">Kolom berjudul "Kelompok" tidak ditemukan di file ini, jadi semua baris diisi Penjualan. Kalau ada Bonus atau CSR, betulkan judul kolomnya atau pilih di tiap baris di bawah.</div>')+
